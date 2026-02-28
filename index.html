@@ -174,6 +174,106 @@
             margin-top: 15px;
         }
 
+        #leaderboardScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1001;
+            color: white;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        #leaderboardScreen.show {
+            display: flex;
+        }
+
+        .leaderboard-content {
+            background: rgba(74, 52, 37, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 100%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .leaderboard-entry {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            margin: 8px 0;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-size: 16px;
+        }
+
+        .leaderboard-entry.top3 {
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.3), rgba(255, 193, 7, 0.2));
+            border: 2px solid #FFD700;
+        }
+
+        .leaderboard-rank {
+            font-weight: bold;
+            min-width: 40px;
+            font-size: 20px;
+        }
+
+        .leaderboard-name {
+            flex-grow: 1;
+            margin: 0 15px;
+            font-weight: 500;
+        }
+
+        .leaderboard-score {
+            font-weight: bold;
+            color: #ffeb3b;
+            font-size: 18px;
+        }
+
+        .name-input-container {
+            margin-top: 15px;
+            padding: 20px;
+            background: rgba(74, 52, 37, 0.8);
+            border-radius: 8px;
+        }
+
+        .name-input {
+            width: 100%;
+            padding: 12px;
+            font-size: 18px;
+            border: 2px solid #4a3425;
+            border-radius: 8px;
+            margin: 10px 0;
+            text-align: center;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .btn-secondary {
+            background: #666;
+            color: white;
+        }
+
+        .loading {
+            font-style: italic;
+            color: #ffeb3b;
+        }
+
         @media (max-height: 700px) {
             h1 { font-size: 32px; }
             h2 { font-size: 24px; }
@@ -195,7 +295,10 @@
         <p><strong>Controls:</strong> Use arrow keys or on-screen buttons</p>
         <p><strong>Swipe:</strong> Swipe in any direction to move</p>
     </div>
-    <button class="btn" onclick="startGame()">START GAME</button>
+    <div class="btn-group">
+        <button class="btn" onclick="startGame()">START GAME</button>
+        <button class="btn btn-secondary" onclick="showLeaderboard()">VIEW LEADERBOARD</button>
+    </div>
 </div>
 
 <div id="gameContainer">
@@ -217,7 +320,28 @@
     <h1>Game Over!</h1>
     <h2 id="finalScore">Score: 0</h2>
     <p>The M6 chickens need you!</p>
-    <button class="btn" onclick="restartGame()">PLAY AGAIN</button>
+    <div class="name-input-container" id="nameInputContainer" style="display: none;">
+        <p>🏆 New High Score! Enter your name:</p>
+        <input type="text" class="name-input" id="playerNameInput" maxlength="20" placeholder="Your name">
+        <button class="btn" onclick="submitScore()">SUBMIT SCORE</button>
+    </div>
+    <div class="btn-group">
+        <button class="btn" onclick="restartGame()">PLAY AGAIN</button>
+        <button class="btn btn-secondary" onclick="showLeaderboard()">VIEW LEADERBOARD</button>
+    </div>
+</div>
+
+<div id="leaderboardScreen">
+    <h1>🏆 M6 Leaderboard 🏆</h1>
+    <div class="leaderboard-content">
+        <div id="leaderboardList">
+            <p class="loading">Loading scores...</p>
+        </div>
+    </div>
+    <div class="btn-group">
+        <button class="btn" onclick="hideLeaderboard()">CLOSE</button>
+        <button class="btn" onclick="restartGame(); hideLeaderboard();">PLAY AGAIN</button>
+    </div>
 </div>
 
 <script>
@@ -248,6 +372,27 @@ window.addEventListener('resize', resizeCanvas);
 function getCellSize() {
     return canvas.width / GRID_WIDTH;
 }
+
+// ============================================
+// LEADERBOARD CONFIGURATION
+// ============================================
+// Using JSONBin.io as a simple, free leaderboard storage
+// TO SET UP YOUR OWN LEADERBOARD:
+// 1. Go to https://jsonbin.io (free account)
+// 2. Create a new bin with initial content: {"scores": []}
+// 3. Replace LEADERBOARD_BIN_ID with your bin ID
+// 4. Replace LEADERBOARD_API_KEY with your API key (or use anonymous read/write)
+
+const LEADERBOARD_CONFIG = {
+    // Replace with your own JSONBin.io bin ID (or use this demo one)
+    binId: '69a357b043b1c97be9a76788', // Demo bin - replace with your own!
+    apiKey: '$2a$10$QqXeYpUaNLSjwBSK6hv.7OBsoE4CmRU.jL/rA7aujNUjqtQWVHn0m', // Replace with your own API key (or leave empty for public bin)
+    maxEntries: 100, // Keep top 100 scores
+    useLocalStorage: true // Fallback to localStorage if API fails
+};
+
+// Alternative: Use a simple GitHub Gist or your own backend
+// Instructions in README for setting up your own leaderboard
 
 // ============================================
 // GAME STATE
@@ -628,7 +773,152 @@ function gameOver() {
     }
     
     document.getElementById('finalScore').textContent = `Score: ${gameState.score}`;
+    
+    // Check if score qualifies for leaderboard (top 100 or beat local high score)
+    checkLeaderboardEntry();
+    
     document.getElementById('gameOverScreen').classList.add('show');
+}
+
+// ============================================
+// LEADERBOARD FUNCTIONS
+// ============================================
+
+async function loadLeaderboard() {
+    try {
+        // Try to fetch from JSONBin.io
+        const response = await fetch(`https://api.jsonbin.io/v3/b/${LEADERBOARD_CONFIG.binId}/latest`, {
+            headers: {
+                'X-Access-Key': LEADERBOARD_CONFIG.apiKey
+            }
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            return data.record.scores || [];
+        }
+    } catch (error) {
+        console.log('Leaderboard fetch failed, using localStorage:', error);
+    }
+    
+    // Fallback to localStorage
+    const localScores = localStorage.getItem('m6ChickenLeaderboard');
+    return localScores ? JSON.parse(localScores) : [];
+}
+
+async function saveLeaderboard(scores) {
+    // Save to localStorage first (always works)
+    localStorage.setItem('m6ChickenLeaderboard', JSON.stringify(scores));
+    
+    // Try to save to JSONBin.io
+    try {
+        const response = await fetch(`https://api.jsonbin.io/v3/b/${LEADERBOARD_CONFIG.binId}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Access-Key': LEADERBOARD_CONFIG.apiKey
+            },
+            body: JSON.stringify({ scores })
+        });
+        
+        if (response.ok) {
+            console.log('Leaderboard saved to cloud');
+            return true;
+        }
+    } catch (error) {
+        console.log('Cloud save failed, using localStorage only:', error);
+    }
+    
+    return false;
+}
+
+async function checkLeaderboardEntry() {
+    const scores = await loadLeaderboard();
+    
+    // Check if this score makes it to top 100
+    const lowestScore = scores.length >= LEADERBOARD_CONFIG.maxEntries ? 
+        scores[scores.length - 1].score : 0;
+    
+    if (gameState.score > lowestScore || scores.length < LEADERBOARD_CONFIG.maxEntries) {
+        // Show name input
+        document.getElementById('nameInputContainer').style.display = 'block';
+        document.getElementById('playerNameInput').value = '';
+        document.getElementById('playerNameInput').focus();
+    }
+}
+
+async function submitScore() {
+    const nameInput = document.getElementById('playerNameInput');
+    const playerName = nameInput.value.trim() || 'Anonymous';
+    
+    // Create score entry
+    const scoreEntry = {
+        name: playerName.substring(0, 20),
+        score: gameState.score,
+        level: gameState.level,
+        date: new Date().toISOString(),
+        timestamp: Date.now()
+    };
+    
+    // Load current leaderboard
+    let scores = await loadLeaderboard();
+    
+    // Add new score
+    scores.push(scoreEntry);
+    
+    // Sort by score (descending)
+    scores.sort((a, b) => b.score - a.score);
+    
+    // Keep only top entries
+    scores = scores.slice(0, LEADERBOARD_CONFIG.maxEntries);
+    
+    // Save updated leaderboard
+    await saveLeaderboard(scores);
+    
+    // Hide name input
+    document.getElementById('nameInputContainer').style.display = 'none';
+    
+    // Show success message
+    alert(`🏆 Score submitted! You ranked #${scores.findIndex(s => s.timestamp === scoreEntry.timestamp) + 1}!`);
+    
+    // Show leaderboard
+    showLeaderboard();
+}
+
+async function showLeaderboard() {
+    document.getElementById('leaderboardScreen').classList.add('show');
+    document.getElementById('leaderboardList').innerHTML = '<p class="loading">Loading scores...</p>';
+    
+    const scores = await loadLeaderboard();
+    
+    if (scores.length === 0) {
+        document.getElementById('leaderboardList').innerHTML = 
+            '<p>No scores yet! Be the first to play!</p>';
+        return;
+    }
+    
+    // Display top scores
+    let html = '';
+    scores.slice(0, 50).forEach((entry, index) => {
+        const rank = index + 1;
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '';
+        const topClass = rank <= 3 ? 'top3' : '';
+        const date = new Date(entry.date).toLocaleDateString();
+        
+        html += `
+            <div class="leaderboard-entry ${topClass}">
+                <span class="leaderboard-rank">${medal || rank}</span>
+                <span class="leaderboard-name">${entry.name}</span>
+                <span class="leaderboard-score">${entry.score}</span>
+            </div>
+        `;
+    });
+    
+    document.getElementById('leaderboardList').innerHTML = html;
+}
+
+function hideLeaderboard() {
+    document.getElementById('leaderboardScreen').classList.remove('show');
 }
 
 function updateHUD() {
@@ -881,6 +1171,7 @@ function startGame() {
 
 function restartGame() {
     document.getElementById('gameOverScreen').classList.remove('show');
+    document.getElementById('nameInputContainer').style.display = 'none';
     powerUps = [];
     startGame();
 }
@@ -889,9 +1180,18 @@ function restartGame() {
 // INITIALIZATION
 // ============================================
 setupButtonControls();
+
+// Allow Enter key to submit score
+document.getElementById('playerNameInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') {
+        submitScore();
+    }
+});
+
 console.log('Save the M6 Chickens - Game Loaded Successfully!');
 console.log('Touch controls initialized for mobile browsers');
 console.log('Use arrow keys, on-screen buttons, or swipe gestures to play');
+console.log('Leaderboard enabled - compete with players worldwide!');
 </script>
 
 </body>
